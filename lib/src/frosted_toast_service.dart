@@ -32,7 +32,10 @@ class FrostedToastService {
     _checkInitialize();
     dismissToast();
 
-    _overlayEntry = OverlayEntry(
+    // Capture the entry locally so that each toast only ever removes itself,
+    // even if a newer toast has replaced the static fields in the meantime.
+    late final OverlayEntry entry;
+    entry = OverlayEntry(
       builder: (context) => FrostedToastComponent(
         options: FrostedToastOptions(
           message: options.message,
@@ -42,26 +45,43 @@ class FrostedToastService {
           insetsPadding: options.insetsPadding,
           duration: options.duration,
           autoDismiss: options.autoDismiss,
-          onInit: (state) => _toastState = state,
+          onInit: (state) {
+            if (identical(_overlayEntry, entry)) _toastState = state;
+          },
         ),
-        onDismiss: () {
-          _overlayEntry?.remove();
-          _overlayEntry = null;
-          _toastState = null;
-        },
+        onDismiss: () => _removeEntry(entry),
       ),
     );
 
-    if (_overlayEntry != null) _overlayKey.currentState?.insert(_overlayEntry!);
+    _overlayEntry = entry;
+    _overlayKey.currentState?.insert(entry);
   }
 
   static void dismissToast() {
     _checkInitialize();
-    if (_toastState != null) {
-      _toastState?.dismiss();
+    final entry = _overlayEntry;
+    final state = _toastState;
+    // Detach the current toast first so that a toast shown right after this
+    // call is never affected by the dismissal of this one.
+    _overlayEntry = null;
+    _toastState = null;
+
+    if (state != null && state.mounted) {
+      // Animates out, then removes its own entry via onDismiss.
+      state.dismiss();
     } else {
-      _overlayEntry?.remove();
+      // Inserted but not built yet (e.g. showToast called twice within the
+      // same frame): remove it immediately. A non-null _overlayEntry is always
+      // still inserted, because every removal path also clears it.
+      entry?.remove();
+    }
+  }
+
+  static void _removeEntry(OverlayEntry entry) {
+    if (entry.mounted) entry.remove();
+    if (identical(_overlayEntry, entry)) {
       _overlayEntry = null;
+      _toastState = null;
     }
   }
 

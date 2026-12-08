@@ -57,6 +57,76 @@ void main() {
     expect(find.text('A'), findsNothing);
   });
 
+  testWidgets('replacing a visible toast removes the old one', (tester) async {
+    final context = await _pumpApp(tester);
+
+    _show(context, 'A');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    _show(context, 'B');
+    await _settleAnimation(tester);
+
+    expect(find.text('A'), findsNothing);
+    expect(find.text('B'), findsOneWidget);
+
+    await _waitAutoDismiss(tester);
+    expect(find.text('B'), findsNothing);
+  });
+
+  testWidgets('rapid calls leave only the latest toast', (tester) async {
+    final context = await _pumpApp(tester);
+
+    for (var i = 0; i < 5; i++) {
+      _show(context, 'toast $i');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await _settleAnimation(tester);
+
+    for (var i = 0; i < 4; i++) {
+      expect(find.text('toast $i'), findsNothing);
+    }
+    expect(find.text('toast 4'), findsOneWidget);
+
+    await _waitAutoDismiss(tester);
+    expect(find.text('toast 4'), findsNothing);
+  });
+
+  testWidgets('calls within the same frame leave only the latest toast',
+      (tester) async {
+    final context = await _pumpApp(tester);
+
+    _show(context, 'A');
+    _show(context, 'B');
+    await _settleAnimation(tester);
+
+    expect(find.text('A'), findsNothing);
+    expect(find.text('B'), findsOneWidget);
+
+    await _waitAutoDismiss(tester);
+    expect(find.text('B'), findsNothing);
+  });
+
+  testWidgets('calling dismissToast before showToast does not break state',
+      (tester) async {
+    final context = await _pumpApp(tester);
+
+    _show(context, 'A');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    FrostedToastService.dismissToast();
+    _show(context, 'B');
+    await _settleAnimation(tester);
+
+    expect(find.text('A'), findsNothing);
+    expect(find.text('B'), findsOneWidget);
+
+    await _waitAutoDismiss(tester);
+    expect(find.text('B'), findsNothing);
+  });
+
   testWidgets(
       'auto dismiss timer of a closed toast does not affect the next toast',
       (tester) async {

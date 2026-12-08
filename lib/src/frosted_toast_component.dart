@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 
@@ -43,6 +44,8 @@ class _FrostedToastComponentState extends State<FrostedToastComponent>
     with SingleTickerProviderStateMixin {
   late AnimationController _animationController;
   late Animation<Offset> _slideAnimation;
+  Timer? _autoDismissTimer;
+  bool _isDismissing = false;
 
   FrostedToastOptions get options => widget.options;
   bool isBottomPosition = false;
@@ -68,19 +71,24 @@ class _FrostedToastComponentState extends State<FrostedToastComponent>
     _animationController.forward();
 
     if (options.autoDismiss) {
-      Future.delayed(options.duration, () {
-        _animationController.reverse().then((_) => widget.onDismiss());
-      });
+      _autoDismissTimer = Timer(options.duration, dismiss);
     }
   }
 
-  void dismiss() async {
+  Future<void> dismiss() async {
+    if (_isDismissing || !mounted) return;
+    _isDismissing = true;
+    _autoDismissTimer?.cancel();
+    _autoDismissTimer = null;
+
     await _animationController.reverse();
+    if (!mounted) return;
     widget.onDismiss();
   }
 
   @override
   void dispose() {
+    _autoDismissTimer?.cancel();
     _animationController.dispose();
     super.dispose();
   }
